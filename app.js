@@ -22,7 +22,21 @@ const kitapYukle=fetch('kitap.json').then(r=>{if(!r.ok)throw 0;return r.json()})
 const iste=ad=>window.claude&&window.claude.use?Promise.resolve(window.claude.use(ad)).catch(()=>null):Promise.resolve(null);
 let ornekle=null,konus=null,indir=null,ornekHazir=false;
 const ornekSoz=iste('sample').then(x=>{ornekle=x;ornekHazir=true;durumYaz();return x});
-iste('tts').then(x=>{konus=x;sahneler.forEach(s=>s.ciz());});
+/* Claude'un sesi yoksa (ör. GitHub sitesi) cihazın kendi Türkçe okuma sesi kullanılır */
+let sesYok=false;
+function cihazSesi(){const S=window.speechSynthesis;if(!S||!window.SpeechSynthesisUtterance)return Promise.resolve(null);
+  const bul=d=>S.getVoices().filter(v=>v.lang.toLowerCase().replace('_','-').startsWith(d)).sort((a,b)=>b.localService-a.localService)[0];
+  const parcala=t=>{const o=[];for(const c of String(t).match(/[^.!?…]+[.!?…]*\s*/g)||[]){if(o.length&&(o[o.length-1]+c).length<170)o[o.length-1]+=c;else if(c.length<=200)o.push(c);else{let l='';for(const w of c.match(/\S+\s*/g)||[]){if((l+w).length>170&&l){o.push(l);l=''}l+=w}if(l)o.push(l)}}return o.map(x=>x.trim()).filter(Boolean)};
+  let dur=null,tut=[];
+  const N={speak(t,o={}){N.stop();const L=(Array.isArray(t)?t:[{text:t,language:o.language}]).flatMap(q=>parcala(q.text).map(m=>[m,q.language||'tr']));
+      return new Promise((tamam,red)=>{let i=0,sa=0,bitti=false;const son=(f,x)=>{if(bitti)return;bitti=true;clearTimeout(sa);if(dur===kes)dur=null;f(x)},kes=()=>son(red,{code:'cancelled'});dur=kes;
+        const sonra=()=>{if(bitti)return;if(i>=L.length)return son(tamam);const [m,d]=L[i++],u=new SpeechSynthesisUtterance(m);let g=false;const ileri=()=>{if(g||bitti)return;g=true;clearTimeout(sa);sonra()};
+          u.lang=d==='tr'?'tr-TR':d==='en'?'en-US':d;const v=bul(d);if(v)u.voice=v;u.rate=.98;u.onend=ileri;u.onerror=x=>{if(x.error==='not-allowed')son(red,{code:'viewer_stopped'});else if(x.error==='interrupted'||x.error==='canceled')kes();else son(red,{code:'failed'})};
+          tut=[u];clearTimeout(sa);sa=setTimeout(ileri,m.length*130+7000);S.speak(u)};sonra()})},
+    stop(){const k=dur;dur=null;if(k)k();if(S.speaking||S.pending)S.cancel()}};
+  addEventListener('pagehide',()=>S.cancel());
+  return new Promise(r=>{const bak=son=>{const l=S.getVoices();if(bul('tr'))r(N);else if(son)r(l.length?null:N)};bak();S.addEventListener&&S.addEventListener('voiceschanged',()=>bak());setTimeout(()=>bak(true),2500)})}
+iste('tts').then(x=>x||cihazSesi()).then(x=>{konus=x;sesYok=!x;sahneler.forEach(s=>{if(!s.oynuyor)s.ciz()});if(M.some(m=>m.rol==='cevap')&&!mesgul)mesajCiz()});
 iste('downloads').then(x=>{indir=x;sahneler.forEach(s=>s.ciz())});
 
 /* ===== Sahne: çizim + film oynatıcı ===== */
@@ -55,7 +69,7 @@ function sahneKur(kok,ilk,ek={}){
       ile.innerHTML=`<div class="altbas"><span class="tek">Sahne ${S.i+1} / ${n}</span><span class="tek">yaklaşık ${sureAd(dersSure(m))}</span></div><div class="nok" role="group" aria-label="Sahneler">${m.sahneler.map((x,i)=>`<button type="button" data-sahne="${i}" aria-label="Sahne ${i+1}" class="${i<=S.i?'dolu':''}"${i===S.i?' aria-current="step"':''}></button>`).join('')}</div>`;
       oy.innerHTML=S.kayit?`<span class="kayityazi">${e(S.kayit)}</span><button type="button" class="dugme" data-is="kayitdur">Vazgeç</button>`:
        `<button type="button" class="dugme" data-is="geri" aria-label="Önceki sahne">${ik('skip_previous')}<span>Geri</span></button><button type="button" class="ana oy" data-is="oy">${S.oynuyor?ik('pause')+'<span>Duraklat</span>':ik('play_arrow')+`<span>${S.i===0&&S.t<.2?'Oynat':'Devam et'}</span>`}</button><button type="button" class="dugme" data-is="ileri" aria-label="Sonraki sahne"><span>İleri</span>${ik('skip_next')}</button>`+
-       (konus?`<button type="button" class="anahtar" role="switch" data-is="ses" aria-checked="${sesli}">${ik('volume_up')}<span>Anlatım</span><b></b></button>`:'')+
+       (konus?`<button type="button" class="anahtar" role="switch" data-is="ses" aria-checked="${sesli}">${ik('volume_up')}<span>Anlatım</span><b></b></button>`:sesYok?'<span class="kucuk">Bu cihazda Türkçe okuma sesi yok. Video altyazıyla ilerler.</span>':'')+
        (window.MediaRecorder&&indir?`<button type="button" class="dugme" data-is="kaydet">${ik('download')}<span>Videoyu indir</span></button>`:'')+(ilk?'':`<button type="button" class="dugme" data-is="kapat">${ik('close')}<span>Kapat</span></button>`)+acLink(s.kaynak[0]);
       bil.innerHTML=''}
     else{const L=S.ozgun?[]:f.etiket(S.an);

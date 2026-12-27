@@ -3,7 +3,8 @@ window.SESLI=(function(){
 let ctx=null,calan=null;
 const M=x=>typeof x==='number'?x:FIG.midi(x);
 const hz=m=>440*Math.pow(2,(m-69)/12);
-const C=()=>{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')ctx.resume();return ctx};
+const C=()=>{if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(x){}} /* iPhone sessizdeyken de çalsın */
+  if(ctx.state==='suspended')ctx.resume();return ctx};
 const sure=s=>s.n.reduce((a,q)=>a+q[1],0)*60/s.hiz;
 function kur(s,hedef,ust){               // sesi zamanla, durdurma işlevi döndür
   const c=C(),b=60/s.hiz,t0=c.currentTime+.06,bit=t0+Math.min(sure(s),ust||1e9);
